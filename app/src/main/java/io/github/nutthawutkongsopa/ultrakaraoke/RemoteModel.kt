@@ -1,0 +1,141 @@
+package io.github.nutthawutkongsopa.ultrakaraoke
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+enum class Mode(val id: String, val label: String) {
+    All("all", "ทั้งหมด"), Title("title", "ชื่อ"), Artist("artist", "ศิลปิน"), Code("code", "รหัส"), YouTube("youtube", "YouTube")
+}
+
+/** A message from the player, and the command that takes back what it is about. */
+class Say(val text: String, val undo: JSONObject?)
+
+/** What the player last said, and the commands to it. */
+class RemoteModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("remote", Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+    private var link: Link? = null
+
+    var host by mutableStateOf(prefs.getString("host", "")!!)
+    var pin by mutableStateOf(prefs.getString("pin", "")!!)
+    /** A player has accepted us before: go straight to the controls. */
+    var paired by mutableStateOf(prefs.getBoolean("paired", false))
+    var status by mutableStateOf(Status.Off)
+    var player by mutableStateOf("")
+
+    var state by mutableStateOf(State())
+    var queue by mutableStateOf(listOf<Song>())
+    var mixer by mutableStateOf(Mixer())
+    var rhythms by mutableStateOf(Rhythms())
+    var cut by mutableStateOf<Cut?>(null)
+    val says = Channel<Say>(Channel.CONFLATED)
+
+    var query by mutableStateOf("")
+    var mode by mutableStateOf(Mode.All)
+    var results by mutableStateOf(listOf<Song>())
+    var note by mutableStateOf("")
+    var searching by mutableStateOf(false)
+    /** The search `results` came from: the player keeps the same list. */
+    var shown = 0
+    private var seq = 0
+    private var typing: Job? = null
+
+    fun connect() {
+        link?.close()
+        link = Link(host.trim(), pin.trim(), Build.MODEL,
+            status = { s -> main.post { if (link === this) status = s } },
+            message = { m -> main.post { if (link === this) receive(m) } },
+        ).also { it.start() }
+    }
+
+    fun disconnect() {
+        link?.close()
+        link = null
+        status = Status.Off
+    }
+
+    /** Back to choosing a player. */
+    fun leave() {
+        disconnect()
+        paired = false
+        prefs.edit().putBoolean("paired", false).apply()
+    }
+
+    override fun onCleared() = disconnect()
+
+    fun tx(cmd: String, vararg args: Pair<String, Any>) {
+        val m = JSONObject().put("cmd", cmd)
+        for ((k, v) in args) m.put(k, v)
+        link?.send(m)
+    }
+
+    fun undo(cmd: JSONObject) = link?.send(cmd)
+
+    private fun receive(m: JSONObject) {
+        when (m.getString("t")) {
+            "hello" -> {
+                player = m.getString("name")
+                paired = true
+                prefs.edit().putString("host", host.trim()).putString("pin", pin.trim()).putBoolean("paired", true).apply()
+                if (mode != Mode.YouTube) search() // songs are added from the player's own list, which a new connection starts without
+                else results = emptyList()
+            }
+            "state" -> state = stateOf(m)
+            "queue" -> queue = songsOf(m)
+            "mixer" -> mixer = mixerOf(m)
+            "rhythms" -> rhythms = rhythmsOf(m)
+            "cut" -> cut = cutOf(m)
+            "say" -> says.trySend(Say(m.getString("text"), m.optJSONObject("undo")))
+            "songs" -> if (m.getInt("seq") == seq) {
+                shown = seq
+                results = songsOf(m)
+                note = m.getString("note")
+                searching = false
+            }
+        }
+    }
+
+    fun search() {
+        typing?.cancel()
+        seq++
+        searching = true
+        note = ""
+        tx("search", "seq" to seq, "q" to query, "mode" to mode.id)
+    }
+
+    fun type(text: String) {
+        query = text
+        typing?.cancel()
+        if (mode == Mode.YouTube) return // takes seconds: only when asked
+        typing = viewModelScope.launch {
+            delay(250)
+            search()
+        }
+    }
+
+    fun pick(m: Mode) {
+        mode = m
+        results = emptyList()
+        note = ""
+        if (m != Mode.YouTube || query.isNotBlank()) search()
+        else {
+            seq++ // an answer still on its way is not for this list
+            searching = false
+        }
+    }
+
+    fun add(i: Int, key: Int, at: String) = tx("add", "seq" to shown, "i" to i, "key" to key, "at" to at)
+}

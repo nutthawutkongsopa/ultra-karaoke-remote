@@ -1,0 +1,114 @@
+package io.github.nutthawutkongsopa.ultrakaraoke
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+fun mmss(s: Int) = "%d:%02d".format(s / 60, s % 60)
+
+/** `Am (+2)`; "" for a song in its own, unknown key. */
+fun keyLabel(key: String, transpose: Int) = listOf(key, if (transpose == 0) "" else if (key.isEmpty()) "%+d".format(transpose) else "(%+d)".format(transpose))
+    .filter { it.isNotEmpty() }.joinToString(" ")
+
+fun byline(s: Song) = listOf(s.artist, s.code, if (s.kind == "YOUTUBE") "YouTube" else s.kind).filter { it.isNotEmpty() }.joinToString(" · ")
+
+/**
+ * A slider on a value of the player's. While dragging it shows the finger's place and sends a few times a second (`live`)
+ * or only at the end; afterwards the player's word counts again.
+ */
+@Composable
+fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, color: Color = Accent, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
+    var held by remember { mutableStateOf<Float?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var sentAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(dragging, value) {
+        if (!dragging && held != null) {
+            delay(400) // for the player's answer to the last move
+            held = null
+        }
+    }
+    val shown = held ?: value.toFloat()
+    Slider(
+        value = shown.coerceIn(range.first.toFloat(), range.last.toFloat()),
+        onValueChange = {
+            held = it
+            dragging = true
+            val now = System.currentTimeMillis()
+            if (live && now - sentAt > 80) {
+                sentAt = now
+                send(it.toInt())
+            }
+        },
+        onValueChangeFinished = {
+            held?.let { send(it.toInt()) }
+            dragging = false
+        },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = Navy3),
+        modifier = modifier.semantics { contentDescription = label },
+    )
+    text?.invoke(shown.toInt())
+}
+
+@Composable
+private fun quiet() = IconButtonDefaults.filledIconButtonColors(Navy3, Gold)
+
+/** Label on the left, − value + on the right; `reset` when there is something to go back from. */
+@Composable
+fun Stepper(label: String, value: String, modifier: Modifier = Modifier, reset: (() -> Unit)? = null, step: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        if (reset != null) IconButton(reset) { Icon(Icons.Default.RestartAlt, "คืนค่า$label", tint = Muted) }
+        FilledIconButton({ step(-1) }, colors = quiet()) { Icon(Icons.Default.Remove, "$label ลด") }
+        Text(value, Modifier.widthIn(min = 88.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = Gold)
+        FilledIconButton({ step(1) }, colors = quiet()) { Icon(Icons.Default.Add, "$label เพิ่ม") }
+    }
+}
+
+/** The two ends of a medley cut, sent when the finger lets go. */
+@Composable
+fun CutSlider(cut: Cut, send: (Int, Int) -> Unit) {
+    var a by remember(cut) { mutableFloatStateOf(cut.a.toFloat()) }
+    var b by remember(cut) { mutableFloatStateOf(cut.b.toFloat()) }
+    Text("ห้อง ${a.toInt() + 1} – ${b.toInt()}  (${b.toInt() - a.toInt()} จาก ${cut.bars} ห้อง)", color = Gold)
+    androidx.compose.material3.RangeSlider(
+        value = a..b,
+        onValueChange = {
+            a = it.start
+            b = it.endInclusive
+        },
+        onValueChangeFinished = { send(a.toInt(), b.toInt()) },
+        valueRange = 0f..cut.bars.toFloat(),
+        colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Navy3),
+        modifier = Modifier.semantics { contentDescription = "ช่วงเมดเลย์" },
+    )
+}

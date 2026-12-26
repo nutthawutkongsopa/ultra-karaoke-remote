@@ -62,6 +62,14 @@ data class Mixer(
 
 data class Rhythms(val on: Boolean = false, val i: Int = 0, val names: List<String> = emptyList())
 
+/** What came of adding a YouTube channel. */
+data class Added(val text: String, val bad: Boolean)
+
+private val LINK = Regex("(https?://)?((www|m|music)\\.)?(youtube\\.com|youtu\\.be)/\\S+")
+
+/** A link to YouTube, which the player opens instead of searching for it. */
+fun isLink(text: String) = LINK.matches(text.trim())
+
 /** The medley cut of the queue's song `i`, in bars; `b` is not part of it. */
 data class Cut(val i: Int, val of: String, val a: Int, val b: Int, val bars: Int)
 
@@ -92,6 +100,10 @@ fun mixerOf(j: JSONObject) = Mixer(
 )
 
 fun rhythmsOf(j: JSONObject) = Rhythms(j.getBoolean("on"), j.getInt("i"), j.getJSONArray("names").strings())
+
+fun channelsOf(j: JSONObject) = j.getJSONArray("names").strings()
+
+fun addedOf(j: JSONObject) = Added(j.getString("text"), j.getBoolean("bad"))
 
 fun cutOf(j: JSONObject) = Cut(j.getInt("i"), j.getString("of"), j.getInt("a"), j.getInt("b"), j.getInt("bars"))
 

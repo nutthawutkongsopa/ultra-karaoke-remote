@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colors) {
                 Surface { if (model.paired && model.status !in listOf(Status.Denied, Status.Mismatch)) MainScreen(model) else ConnectScreen(model) }
+                UpdateDialog(model)
             }
         }
     }

@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.nutthawutkongsopa.ultrakaraoke"
         minSdk = 26
         targetSdk = 36
-        versionName = "0.1.0"
-        versionCode = 1
+        versionName = "0.2.0"
+        versionCode = versionName!!.split(".").fold(0) { n, p -> n * 1000 + p.toInt() } // an update must have a higher one
     }
     // the release key is only on the maintainer's computer (~/.gradle/gradle.properties); without it, the debug key
     val store = providers.gradleProperty("ULTRAKARAOKE_STORE_FILE").orNull

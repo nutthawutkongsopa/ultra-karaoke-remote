@@ -16,6 +16,14 @@ class LinkTest {
     private val local = InetAddress.getLoopbackAddress()
 
     @Test
+    fun findsNewerRelease() {
+        assertEquals(listOf(true, true, false, false, false), listOf("v0.2.0" to "0.1.9", "1.10.0" to "1.9.3", "v0.1.0" to "0.1.0", "v0.1" to "0.1.0", "0.1.9" to "0.2.0").map { newer(it.first, it.second) })
+        val m = JSONObject("""{"tag_name":"v0.2.0","html_url":"page","assets":[{"name":"x.txt","browser_download_url":"x"},{"name":"ultra-karaoke-remote.apk","browser_download_url":"apk"}]}""")
+        assertEquals("apk", releaseOf(m, "0.1.0")!!.apk)
+        assertNull(releaseOf(m, "0.2.0"))
+    }
+
+    @Test
     fun readsState() {
         val s = stateOf(JSONObject("""{"t":"state","song":{"code":"000003","title":"เพลง","artist":"","kind":"EMK","key":"Am","transpose":-2,"cut":[4,20]},
             "playing":true,"elapsed":3,"duration":264,"key":1,"tempo":"120","tempo_changed":false,"vocal":"เปิด","vocal_on":true,"vocal_level":null,"volume":80,"medley":false,"medley_bpm":120,"fill":false,"solo":false,"youtube":true}"""))
@@ -25,6 +33,12 @@ class LinkTest {
         assertEquals(listOf(Family.Keys, Family.Guitar, Family.Wind, Family.Drum, Family.Other), listOf(familyOf(false, 0), familyOf(false, 39), familyOf(false, 56), familyOf(true, 36), familyOf(false, null)))
         assertNull(songOf(JSONObject("""{"code":"","title":"x","artist":"","kind":"YOUTUBE","key":"","transpose":0,"cut":null}""")).cut)
         assertNull(mixerOf(JSONObject("""{"profiles":["ทั่วไป"],"profile":0,"song_profile":null,"keep":false,"groups":[],"buses":[]}""")).songProfile)
+    }
+
+    @Test
+    fun knowsLinks() {
+        for (s in listOf("https://youtu.be/x?si=1", " https://www.youtube.com/watch?v=x\n", "m.youtube.com/shorts/x", "youtube.com/@gmm")) assertEquals(s, true, isLink(s))
+        for (s in listOf("", "youtube", "https://youtu.be/", "https://example.com/youtube.com/x", "ฝุ่น youtu.be/x")) assertEquals(s, false, isLink(s))
     }
 
     /** Says who it is, reconnects when the line drops, and stops asking after a wrong PIN. */

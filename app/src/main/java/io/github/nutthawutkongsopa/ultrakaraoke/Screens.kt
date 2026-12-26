@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -160,6 +163,7 @@ fun ConnectScreen(m: RemoteModel) {
         }
         if (note.isNotEmpty()) Text(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = if (m.status == Status.Connecting) Muted else Danger)
         Button({ m.connect() }, Modifier.fillMaxWidth().height(52.dp), enabled = ready) { Text("เชื่อมต่อ") }
+        VersionRow(m)
     }
 }
 
@@ -287,6 +291,7 @@ private fun PlayTab(m: RemoteModel, openQueue: () -> Unit) {
             Text("เชื่อมต่อกับ ${m.player}", Modifier.weight(1f), color = Muted)
             TextButton({ m.leave() }) { Text("เปลี่ยนเครื่อง", softWrap = false) }
         }
+        VersionRow(m)
     }
 }
 
@@ -319,12 +324,13 @@ private fun SongRow(s: Song, mark: String, onClick: () -> Unit, modifier: Modifi
 private fun SearchTab(m: RemoteModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     var picked by remember { mutableStateOf<Pair<Int, Song>?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     LaunchedEffect(m.results) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
     Column {
         OutlinedTextField(
             m.query, m::type, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("ชื่อเพลง ศิลปิน หรือรหัส") }, singleLine = true,
+            placeholder = { Text(if (m.mode == Mode.YouTube) "ชื่อเพลง ศิลปิน หรือลิงก์คลิป" else "ชื่อเพลง ศิลปิน หรือรหัส") }, singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = { if (m.query.isNotEmpty()) IconButton({ m.type("") }) { Icon(Icons.Default.Clear, "ล้างคำค้น") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -335,13 +341,17 @@ private fun SearchTab(m: RemoteModel) {
         )
         FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             for (mode in Mode.entries) if (mode != Mode.YouTube || m.state.youtube) FilterChip(m.mode == mode, { m.pick(mode) }, { Text(mode.label) })
+            if (m.mode == Mode.YouTube && m.channels != null) AssistChip({
+                if (m.added != null) m.added = Added("", false)
+                adding = true
+            }, { Text("เพิ่มช่อง") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
         }
         if (m.searching) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) else Spacer(Modifier.height(2.dp))
         val note = when {
             m.results.isNotEmpty() -> ""
             m.searching -> if (m.mode == Mode.YouTube) "กำลังค้นใน YouTube…" else ""
             m.note.isNotEmpty() -> m.note
-            m.mode == Mode.YouTube -> "พิมพ์ชื่อเพลงหรือศิลปิน แล้วกดค้นหาบนแป้นพิมพ์"
+            m.mode == Mode.YouTube -> "พิมพ์ชื่อเพลงหรือศิลปิน แล้วกดค้นหาบนแป้นพิมพ์ หรือวางลิงก์คลิปจาก YouTube"
             m.status == Status.Connected -> "ไม่พบเพลง"
             else -> ""
         }
@@ -354,6 +364,7 @@ private fun SearchTab(m: RemoteModel) {
             }
         }
     }
+    if (adding) AddChannel(m) { adding = false }
     picked?.let { (i, s) ->
         var key by remember(picked) { mutableIntStateOf(0) }
         fun add(at: String) {
@@ -370,6 +381,37 @@ private fun SearchTab(m: RemoteModel) {
             }
         }
     }
+}
+
+/** Whose karaoke videos the player's YouTube search shows, and adding one. */
+@Composable
+private fun AddChannel(m: RemoteModel, close: () -> Unit) {
+    // a link the search could not use, or a clip whose channel is wanted
+    var link by rememberSaveable { mutableStateOf(if (isLink(m.query)) m.query else "") }
+    val added = m.added
+    val before = rememberSaveable { m.channels.orEmpty().size }
+    val ready = added != null && link.isNotBlank() && m.status == Status.Connected
+    LaunchedEffect(m.channels) { if (m.channels.orEmpty().size > before) link = "" }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("เพิ่มช่อง YouTube") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("การค้นหาใน YouTube จะแสดงคลิปคาราโอเกะจากช่องในรายการนี้", color = Muted)
+                OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), enabled = added != null, label = { Text("ลิงก์ช่อง ลิงก์คลิป หรือ @ชื่อช่อง") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { if (ready) m.addChannel(link) })
+                if (added == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (added.text.isNotEmpty()) Text(added.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = if (added.bad) Danger else Gold)
+                HorizontalDivider()
+                Text("ช่องในรายการ (${m.channels.orEmpty().size})", color = Muted)
+                LazyColumn(Modifier.heightIn(max = 180.dp)) {
+                    items(m.channels.orEmpty()) { Text(it, Modifier.padding(vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        },
+        confirmButton = { Button({ m.addChannel(link) }, enabled = ready) { Text("เพิ่มช่อง") } },
+        dismissButton = { TextButton(close) { Text("ปิด") } },
+    )
 }
 
 @Composable

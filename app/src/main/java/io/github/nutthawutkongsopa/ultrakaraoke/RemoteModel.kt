@@ -5,15 +5,18 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 enum class Mode(val id: String, val label: String) {
@@ -41,6 +44,10 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     var mixer by mutableStateOf(Mixer())
     var rhythms by mutableStateOf(Rhythms())
     var cut by mutableStateOf<Cut?>(null)
+    /** The player's YouTube channels; null: a player too old to add one from here. */
+    var channels by mutableStateOf<List<String>?>(null)
+    /** How the last adding of a channel went; null while it is looked up. */
+    var added by mutableStateOf<Added?>(Added("", false))
     val says = Channel<Say>(Channel.CONFLATED)
 
     var query by mutableStateOf("")
@@ -52,6 +59,36 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     var shown = 0
     private var seq = 0
     private var typing: Job? = null
+
+    val version: String = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+    /** A newer version to offer. */
+    var release by mutableStateOf<Release?>(null)
+    /** It is being downloaded. */
+    var updating by mutableStateOf(false)
+
+    init {
+        checkUpdate(asked = false)
+    }
+
+    /** Not `asked` = when the app opens: only speaks up when there is a new version. */
+    fun checkUpdate(asked: Boolean) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { checkUpdate(version) } }
+                .onSuccess { release = it; if (asked && it == null) toast("เป็นรุ่นล่าสุดแล้ว ($version)") }
+                .onFailure { if (asked) toast("ตรวจสอบรุ่นใหม่ไม่ได้: ${it.message}") }
+        }
+    }
+
+    fun installUpdate(r: Release) {
+        release = null
+        updating = true
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { installUpdate(getApplication(), r) } }.onFailure { toast("ติดตั้งรุ่นใหม่ไม่สำเร็จ: ${it.message}") }
+            updating = false
+        }
+    }
+
+    private fun toast(text: String) = Toast.makeText(getApplication(), text, Toast.LENGTH_LONG).show()
 
     fun connect() {
         link?.close()
@@ -88,6 +125,8 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
         when (m.getString("t")) {
             "hello" -> {
                 player = m.getString("name")
+                channels = null
+                added = Added("", false) // the answer to an older connection will not come
                 paired = true
                 prefs.edit().putString("host", host.trim()).putString("pin", pin.trim()).putBoolean("paired", true).apply()
                 if (mode != Mode.YouTube) search() // songs are added from the player's own list, which a new connection starts without
@@ -98,6 +137,8 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             "mixer" -> mixer = mixerOf(m)
             "rhythms" -> rhythms = rhythmsOf(m)
             "cut" -> cut = cutOf(m)
+            "channels" -> channels = channelsOf(m)
+            "channel" -> added = addedOf(m)
             "say" -> says.trySend(Say(m.getString("text"), m.optJSONObject("undo")))
             "songs" -> if (m.getInt("seq") == seq) {
                 shown = seq
@@ -119,6 +160,16 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     fun type(text: String) {
         query = text
         typing?.cancel()
+        if (isLink(text) && state.youtube) {
+            mode = Mode.YouTube
+            results = emptyList()
+            note = ""
+            typing = viewModelScope.launch {
+                delay(600) // a link typed by hand is not whole at once
+                search()
+            }
+            return
+        }
         if (mode == Mode.YouTube) return // takes seconds: only when asked
         typing = viewModelScope.launch {
             delay(250)
@@ -135,6 +186,11 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             seq++ // an answer still on its way is not for this list
             searching = false
         }
+    }
+
+    fun addChannel(link: String) {
+        added = null
+        tx("channel_add", "link" to link.trim())
     }
 
     fun add(i: Int, key: Int, at: String) = tx("add", "seq" to shown, "i" to i, "key" to key, "at" to at)

@@ -14,13 +14,20 @@ android {
         versionName = "0.1.0"
         versionCode = 1
     }
+    // the release key is only on the maintainer's computer (~/.gradle/gradle.properties); without it, the debug key
+    val store = providers.gradleProperty("ULTRAKARAOKE_STORE_FILE").orNull
+    if (store != null) signingConfigs.create("release") {
+        storeFile = file(store)
+        storePassword = providers.gradleProperty("ULTRAKARAOKE_STORE_PASSWORD").get()
+        keyAlias = "ultrakaraoke"
+        keyPassword = storePassword
+    }
     buildTypes {
         release {
             isMinifyEnabled = true // drops the unused thousands of material icons
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // shortcut: signed with this computer's debug key; make a release key before giving the APK to others
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (store != null) "release" else "debug")
         }
     }
     compileOptions {

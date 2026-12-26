@@ -8,7 +8,11 @@
 - ซินธ์มิกเซอร์และโปรไฟล์
 - เมดเลย์ จังหวะ และท่อนส่ง
 
-ใช้กับ Android 8 ขึ้นไป และ Ultra Karaoke รุ่นที่มีหน้า F12 › รีโมต
+ใช้กับ Android 8 ขึ้นไป และ Ultra Karaoke 0.18.0 ขึ้นไป
+
+## ติดตั้ง
+
+เปิด[หน้า release](https://github.com/nutthawutkongsopa/ultra-karaoke-remote/releases/latest)บนมือถือ โหลด `ultra-karaoke-remote.apk` แล้วเปิดไฟล์ ถ้า Android ถาม ให้อนุญาตให้ติดตั้งแอปจากเบราว์เซอร์ที่ใช้โหลด
 
 ## เชื่อมต่อ
 
@@ -25,7 +29,7 @@
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
-ได้ไฟล์ที่ `app/build/outputs/apk/release/app-release.apk` ซึ่งเซ็นด้วย debug key ของเครื่องที่ build
+ได้ไฟล์ที่ `app/build/outputs/apk/release/app-release.apk` ซึ่งเซ็นด้วย debug key ของเครื่องที่ build (ลงทับ APK จากหน้า release ไม่ได้ ต้องถอนก่อน)
 
 ข้อความที่แอปคุยกับโปรแกรมอยู่ใน `Link.kt` อีกฝั่งคือ `src/remote.rs` และ `src/app/remote.rs` ของ Ultra Karaoke ถ้าแก้จนรุ่นเก่าใช้ด้วยกันไม่ได้ ให้เพิ่มเลข `PROTOCOL` ทั้งสองฝั่ง
 

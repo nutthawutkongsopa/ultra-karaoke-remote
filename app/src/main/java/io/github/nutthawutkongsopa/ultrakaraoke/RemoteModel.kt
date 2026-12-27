@@ -46,6 +46,13 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     var cut by mutableStateOf<Cut?>(null)
     /** The player's YouTube channels; null: a player too old to add one from here. */
     var channels by mutableStateOf<List<String>?>(null)
+    /** The player can search a single channel. */
+    var canPick by mutableStateOf(false)
+    /** The only one to search; null: all of them. */
+    var channel by mutableStateOf<String?>(null)
+    /** Empty: a player too old to filter by them. */
+    var genres by mutableStateOf(listOf<Pair<String, String>>())
+    var genre by mutableStateOf("")
     /** How the last adding of a channel went; null while it is looked up. */
     var added by mutableStateOf<Added?>(Added("", false))
     val says = Channel<Say>(Channel.CONFLATED)
@@ -126,6 +133,8 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             "hello" -> {
                 player = m.getString("name")
                 channels = null
+                canPick = false
+                genres = emptyList()
                 added = Added("", false) // the answer to an older connection will not come
                 paired = true
                 prefs.edit().putString("host", host.trim()).putString("pin", pin.trim()).putBoolean("paired", true).apply()
@@ -137,7 +146,12 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             "mixer" -> mixer = mixerOf(m)
             "rhythms" -> rhythms = rhythmsOf(m)
             "cut" -> cut = cutOf(m)
-            "channels" -> channels = channelsOf(m)
+            "channels" -> {
+                channels = channelsOf(m)
+                canPick = m.optBoolean("pick")
+                if (channel != null && channel !in channels.orEmpty()) pickChannel(null)
+            }
+            "genres" -> genres = genresOf(m)
             "channel" -> added = addedOf(m)
             "say" -> says.trySend(Say(m.getString("text"), m.optJSONObject("undo")))
             "songs" -> if (m.getInt("seq") == seq) {
@@ -149,12 +163,17 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The channels to choose from while `@` is typed. */
+    fun choices() = if (canPick && state.youtube) channelsFor(query, channels.orEmpty()) else null
+
     fun search() {
         typing?.cancel()
+        if (choices() != null) return
         seq++
         searching = true
         note = ""
-        tx("search", "seq" to seq, "q" to query, "mode" to mode.id)
+        val only = if (mode == Mode.YouTube) channel?.let { "in" to it } else "genre" to genre
+        tx("search", *listOfNotNull("seq" to seq, "q" to query, "mode" to mode.id, only).toTypedArray())
     }
 
     fun type(text: String) {
@@ -170,6 +189,11 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
+        if (choices() != null) {
+            mode = Mode.YouTube
+            clear()
+            return
+        }
         if (mode == Mode.YouTube) return // takes seconds: only when asked
         typing = viewModelScope.launch {
             delay(250)
@@ -178,14 +202,29 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pick(m: Mode) {
+        if (choices() != null) query = "" // a channel means nothing in the library
         mode = m
+        clear()
+        if (m != Mode.YouTube || query.isNotBlank()) search()
+    }
+
+    /** Search only this channel, or all of them again (null). */
+    fun pickChannel(name: String?) {
+        if (choices() != null) query = ""
+        channel = name
+        if (mode == Mode.YouTube) pick(mode)
+    }
+
+    fun pickGenre(id: String) {
+        genre = id
+        pick(mode)
+    }
+
+    private fun clear() {
         results = emptyList()
         note = ""
-        if (m != Mode.YouTube || query.isNotBlank()) search()
-        else {
-            seq++ // an answer still on its way is not for this list
-            searching = false
-        }
+        seq++ // an answer still on its way is not for this list
+        searching = false
     }
 
     fun addChannel(link: String) {

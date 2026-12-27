@@ -41,6 +41,13 @@ class LinkTest {
         for (s in listOf("", "youtube", "https://youtu.be/", "https://example.com/youtube.com/x", "ฝุ่น youtu.be/x")) assertEquals(s, false, isLink(s))
     }
 
+    @Test
+    fun findsChannels() {
+        val all = listOf("GMM Karaoke", "TMC")
+        assertEquals(listOf(all, listOf(all[0]), emptyList(), null), listOf("@", " @gmm ", "@x", "gmm").map { channelsFor(it, all) })
+        assertEquals(listOf("pop" to "ป๊อป"), genresOf(JSONObject("""{"ids":["pop"],"names":["ป๊อป"]}""")))
+    }
+
     /** Says who it is, reconnects when the line drops, and stops asking after a wrong PIN. */
     @Test
     fun reconnectsUntilDenied() {

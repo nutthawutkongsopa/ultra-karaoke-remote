@@ -103,6 +103,13 @@ fun rhythmsOf(j: JSONObject) = Rhythms(j.getBoolean("on"), j.getInt("i"), j.getJ
 
 fun channelsOf(j: JSONObject) = j.getJSONArray("names").strings()
 
+/** What a search in the library can be narrowed to: id and name. */
+fun genresOf(j: JSONObject) = j.getJSONArray("ids").strings().zip(j.getJSONArray("names").strings())
+
+/** The channels that `@text` in the search box means; null when it is not one. */
+fun channelsFor(text: String, channels: List<String>) =
+    if (text.trimStart().startsWith("@")) channels.filter { it.contains(text.trimStart().drop(1).trim(), ignoreCase = true) } else null
+
 fun addedOf(j: JSONObject) = Added(j.getString("text"), j.getBoolean("bad"))
 
 fun cutOf(j: JSONObject) = Cut(j.getInt("i"), j.getString("of"), j.getInt("a"), j.getInt("b"), j.getInt("bars"))

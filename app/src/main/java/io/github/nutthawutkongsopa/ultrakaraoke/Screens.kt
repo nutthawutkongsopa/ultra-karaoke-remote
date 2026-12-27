@@ -330,7 +330,7 @@ private fun SearchTab(m: RemoteModel) {
     Column {
         OutlinedTextField(
             m.query, m::type, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text(if (m.mode == Mode.YouTube) "ชื่อเพลง ศิลปิน หรือลิงก์คลิป" else "ชื่อเพลง ศิลปิน หรือรหัส") }, singleLine = true,
+            placeholder = { Text(if (m.mode == Mode.YouTube && m.canPick) "ชื่อเพลง ลิงก์คลิป หรือ @ เลือกช่อง" else if (m.mode == Mode.YouTube) "ชื่อเพลง ศิลปิน หรือลิงก์คลิป" else "ชื่อเพลง ศิลปิน หรือรหัส") }, singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = { if (m.query.isNotEmpty()) IconButton({ m.type("") }) { Icon(Icons.Default.Clear, "ล้างคำค้น") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -341,13 +341,17 @@ private fun SearchTab(m: RemoteModel) {
         )
         FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             for (mode in Mode.entries) if (mode != Mode.YouTube || m.state.youtube) FilterChip(m.mode == mode, { m.pick(mode) }, { Text(mode.label) })
+            if (m.mode != Mode.YouTube && m.genres.isNotEmpty()) Choice("ทุกแนวเพลง", m.genres, m.genre) { m.pickGenre(it) }
+            if (m.mode == Mode.YouTube && m.canPick) Choice("ทุกช่อง", m.channels.orEmpty().map { it to it }, m.channel.orEmpty()) { m.pickChannel(it.ifEmpty { null }) }
             if (m.mode == Mode.YouTube && m.channels != null) AssistChip({
                 if (m.added != null) m.added = Added("", false)
                 adding = true
             }, { Text("เพิ่มช่อง") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
         }
         if (m.searching) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) else Spacer(Modifier.height(2.dp))
+        val choices = m.choices()
         val note = when {
+            choices != null -> if (choices.isEmpty()) "ไม่มีช่องชื่อนี้ในรายการ กด เพิ่มช่อง เพื่อเพิ่ม" else ""
             m.results.isNotEmpty() -> ""
             m.searching -> if (m.mode == Mode.YouTube) "กำลังค้นใน YouTube…" else ""
             m.note.isNotEmpty() -> m.note
@@ -357,6 +361,7 @@ private fun SearchTab(m: RemoteModel) {
         }
         if (note.isNotEmpty()) Text(note, Modifier.fillMaxWidth().padding(32.dp), color = Muted, textAlign = TextAlign.Center)
         LazyColumn(Modifier.fillMaxSize(), list) {
+            items(choices.orEmpty()) { ListItem(headlineContent = { Text(it) }, supportingContent = { Text("ค้นในช่องนี้", color = Muted) }, modifier = Modifier.clickable { m.pickChannel(it) }) }
             itemsIndexed(m.results) { i, s ->
                 val queued = m.queue.indexOfFirst(s::same)
                 val mark = if (m.state.song?.same(s) == true) "กำลังเล่น" else if (queued >= 0) "อยู่ในคิว ลำดับ ${queued + 1}" else ""
@@ -379,6 +384,19 @@ private fun SearchTab(m: RemoteModel) {
                 FilledTonalButton({ add("next") }, Modifier.fillMaxWidth()) { Text("เล่นเป็นเพลงถัดไป") }
                 FilledTonalButton({ add("now") }, Modifier.fillMaxWidth()) { Text("เล่นเลย") }
             }
+        }
+    }
+}
+
+/** A chip that narrows the search to one of `options` (id and name), or none of them (""). */
+@Composable
+private fun Choice(all: String, options: List<Pair<String, String>>, id: String, pick: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(id.isNotEmpty(), { menu = true }, { Text(options.find { it.first == id }?.second ?: all, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp)) })
+        DropdownMenu(menu, { menu = false }) {
+            for ((i, name) in listOf("" to all) + options) DropdownMenuItem({ Text(name) }, { menu = false; pick(i) })
         }
     }
 }

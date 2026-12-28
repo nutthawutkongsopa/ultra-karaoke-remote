@@ -37,7 +37,25 @@ data class State(
     val medley: Boolean = false, val medleyBpm: Int = 120, val fill: Boolean = false, val solo: Boolean = false, val youtube: Boolean = true,
 )
 
-data class Strip(val name: String, val gain: Int, val drum: Boolean = false, val mute: Boolean = false, val solo: Boolean = false, val sound: String = "", val family: Family = Family.Other)
+data class Strip(val name: String, val gain: Int, val drum: Boolean = false, val mute: Boolean = false, val solo: Boolean = false, val sound: String = "", val family: Family = Family.Other,
+    /** What to ask the player for the picture by; "" = none. */
+    val icon: String = "",
+)
+
+/** One of the 16 MIDI channels: what sounds now, and which of it (`set`, by its name in a command) was set in the mixer rather than by the song. */
+data class Part(
+    val program: Int, val vol: Int, val pan: Int, val reverb: Int, val chorus: Int,
+    val set: Set<String>, val mute: Boolean, val solo: Boolean, val used: Boolean,
+)
+
+/** What a channel can play: instruments, the names of their families (8 each, then the drums), and drum kits by number. */
+data class Patches(val programs: List<String> = emptyList(), val families: List<String> = emptyList(), val kits: List<Pair<Int, String>> = emptyList()) {
+    fun family(drum: Boolean, program: Int) = if (drum) "กลอง" else families.getOrElse(program / 8) { "" }
+    fun name(drum: Boolean, program: Int) = (if (drum) kits.find { it.first == program }?.second else programs.getOrNull(program)) ?: "$program"
+}
+
+/** Lit segments, 0 to 16, of each meter. */
+data class Levels(val channels: List<Int>, val groups: List<Int>, val buses: List<Int>)
 
 enum class Family(val label: String) {
     Drum("กลอง"), Keys("คีย์บอร์ด"), Guitar("กีตาร์/เบส"), Strings("เครื่องสาย"), Wind("เครื่องเป่า"), Synth("ซินธ์"), Other("อื่นๆ")
@@ -75,6 +93,7 @@ data class Cut(val i: Int, val of: String, val a: Int, val b: Int, val bars: Int
 
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 private fun JSONArray.strings() = List(length()) { getString(it) }
+private fun JSONArray.ints() = List(length()) { getInt(it) }
 private fun JSONObject.intOrNull(k: String) = if (isNull(k)) null else getInt(k)
 
 fun songOf(j: JSONObject) = Song(
@@ -94,10 +113,22 @@ fun mixerOf(j: JSONObject) = Mixer(
     j.getJSONArray("profiles").strings(), j.getInt("profile"), j.intOrNull("song_profile"), j.getBoolean("keep"),
     j.getJSONArray("groups").objects().map {
         Strip(it.getString("name"), it.getInt("gain"), it.getBoolean("drum"), it.getBoolean("mute"), it.getBoolean("solo"), it.getString("sound"),
-            familyOf(it.getBoolean("drum"), it.intOrNull("member")))
+            familyOf(it.getBoolean("drum"), it.intOrNull("member")), it.optString("icon"))
     },
     j.getJSONArray("buses").objects().map { Strip(it.getString("name"), it.getInt("gain")) },
 )
+
+fun partsOf(j: JSONObject) = j.getJSONArray("strips").objects().map {
+    Part(it.getInt("program"), it.getInt("vol"), it.getInt("pan"), it.getInt("reverb"), it.getInt("chorus"),
+        it.getJSONArray("set").strings().toSet(), it.getBoolean("mute"), it.getBoolean("solo"), it.getBoolean("used"))
+}
+
+fun patchesOf(j: JSONObject) = Patches(
+    j.getJSONArray("programs").strings(), j.getJSONArray("families").strings(),
+    j.getJSONArray("kits").let { k -> List(k.length()) { i -> k.getJSONArray(i).let { it.getInt(0) to it.getString(1) } } },
+)
+
+fun levelsOf(j: JSONObject) = Levels(j.getJSONArray("channels").ints(), j.getJSONArray("groups").ints(), j.getJSONArray("buses").ints())
 
 fun rhythmsOf(j: JSONObject) = Rhythms(j.getBoolean("on"), j.getInt("i"), j.getJSONArray("names").strings())
 

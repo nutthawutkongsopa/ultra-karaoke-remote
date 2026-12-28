@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 val Navy = Color(0xFF0A0E2C)
 val Navy2 = Color(0xFF121840)
 val Navy3 = Color(0xFF1E2658)
+/** The player's own `LINE`: edges of strips. `Line` is lighter, for thin outlines on a phone. */
+val Edge = Color(0xFF343E78)
+val Rail = Color(0xFF06091E)
 val Line = Color(0xFF6C78B4)
 val Accent = Color(0xFF468CFF)
 val Gold = Color(0xFFFFCD46)

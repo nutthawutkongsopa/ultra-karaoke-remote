@@ -36,6 +36,16 @@ class LinkTest {
     }
 
     @Test
+    fun readsChannelMixer() {
+        val p = partsOf(JSONObject("""{"strips":[{"program":25,"vol":100,"pan":64,"reverb":40,"chorus":0,"set":["vol"],"mute":true,"solo":false,"used":true}]}""")).single()
+        assertEquals(Part(25, 100, 64, 40, 0, setOf("vol"), true, false, true), p)
+        val names = patchesOf(JSONObject("""{"programs":["Piano 1","Piano 2"],"families":["Piano"],"kits":[[0,"Standard"],[25,"TR-808"]]}"""))
+        assertEquals(listOf("Piano 2", "TR-808", "99", "Piano", ""), listOf(names.name(false, 1), names.name(true, 25), names.name(true, 99), names.family(false, 7), names.family(false, 8)))
+        assertEquals(Levels(listOf(1, 16), emptyList(), listOf(3)), levelsOf(JSONObject("""{"channels":[1,16],"groups":[],"buses":[3]}""")))
+        assertEquals("", mixerOf(JSONObject("""{"profiles":[],"profile":0,"song_profile":null,"keep":false,"groups":[{"name":"x","gain":1,"drum":false,"mute":false,"solo":false,"sound":"","member":0}],"buses":[]}""")).groups[0].icon)
+    }
+
+    @Test
     fun knowsLinks() {
         for (s in listOf("https://youtu.be/x?si=1", " https://www.youtube.com/watch?v=x\n", "m.youtube.com/shorts/x", "youtube.com/@gmm")) assertEquals(s, true, isLink(s))
         for (s in listOf("", "youtube", "https://youtu.be/", "https://example.com/youtube.com/x", "ฝุ่น youtu.be/x")) assertEquals(s, false, isLink(s))

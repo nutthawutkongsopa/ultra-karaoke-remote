@@ -2,13 +2,17 @@ package io.github.nutthawutkongsopa.ultrakaraoke
 
 import android.app.Application
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +47,13 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     var queue by mutableStateOf(listOf<Song>())
     var mixer by mutableStateOf(Mixer())
     var rhythms by mutableStateOf(Rhythms())
+    /** The 16 channels; empty: a player too old to tell, or without a synth. */
+    var parts by mutableStateOf(listOf<Part>())
+    var patches by mutableStateOf(Patches())
+    /** null: not sent (an older player). */
+    var levels by mutableStateOf<Levels?>(null)
+    /** The strips' pictures; null: asked for. */
+    val icons = mutableStateMapOf<String, ImageBitmap?>()
     var cut by mutableStateOf<Cut?>(null)
     /** The player's YouTube channels; null: a player too old to add one from here. */
     var channels by mutableStateOf<List<String>?>(null)
@@ -135,6 +146,9 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
                 channels = null
                 canPick = false
                 genres = emptyList()
+                parts = emptyList()
+                levels = null
+                icons.clear()
                 added = Added("", false) // the answer to an older connection will not come
                 paired = true
                 prefs.edit().putString("host", host.trim()).putString("pin", pin.trim()).putBoolean("paired", true).apply()
@@ -143,7 +157,20 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             }
             "state" -> state = stateOf(m)
             "queue" -> queue = songsOf(m)
-            "mixer" -> mixer = mixerOf(m)
+            "mixer" -> {
+                mixer = mixerOf(m)
+                for (icon in mixer.groups.map { it.icon }.distinct()) if (icon.isNotEmpty() && icon !in icons) {
+                    icons[icon] = null
+                    tx("icon", "icon" to icon)
+                }
+            }
+            "icon" -> {
+                val png = m.getString("png").chunked(2) { it.toString().toInt(16).toByte() }.toByteArray()
+                icons[m.getString("icon")] = BitmapFactory.decodeByteArray(png, 0, png.size)?.asImageBitmap()
+            }
+            "strips" -> parts = partsOf(m)
+            "patches" -> patches = patchesOf(m)
+            "levels" -> levels = levelsOf(m)
             "rhythms" -> rhythms = rhythmsOf(m)
             "cut" -> cut = cutOf(m)
             "channels" -> {

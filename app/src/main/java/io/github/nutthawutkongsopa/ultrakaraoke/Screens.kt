@@ -1,17 +1,14 @@
 package io.github.nutthawutkongsopa.ultrakaraoke
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -433,7 +430,7 @@ private fun AddChannel(m: RemoteModel, close: () -> Unit) {
 }
 
 @Composable
-private fun SheetTitle(s: Song) = Column {
+fun SheetTitle(s: Song) = Column {
     Text(s.title, style = MaterialTheme.typography.titleLarge, color = Gold)
     Text(byline(s), color = Muted)
 }
@@ -546,40 +543,8 @@ private fun QueueSheet(m: RemoteModel, i: Int, s: Song, moved: (Int) -> Unit, cl
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MixerTab(m: RemoteModel) {
-    val x = m.mixer
-    var ask by remember { mutableStateOf(false) }
-    var family by rememberSaveable { mutableStateOf<Family?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text("โปรไฟล์", color = Muted)
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                x.profiles.forEachIndexed { i, name -> FilterChip(x.profile == i, { m.tx("profile", "i" to i, "of" to name) }, { Text(name) }) }
-            }
-            if (x.songProfile != null) SongProfile(m, x.songProfile) { i, name -> m.tx("song_profile", "i" to i, "of" to name) }
-        }
-        itemsIndexed(x.buses) { i, b -> StripRow(b, 200, Gold, "เสียงรวม") { m.tx("bus", "i" to i, "of" to b.name, it) } }
-        stickyHeader {
-            Row(Modifier.fillMaxWidth().background(Navy).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                for (f in listOf(null) + Family.entries) FilterChip(family == f, { family = f }, { Text(f?.label ?: "ทั้งหมด") })
-            }
-        }
-        items(x.groups.withIndex().filter { family == null || it.value.family == family }) { (i, g) -> StripRow(g, 150, if (g.drum) Gold else Accent, g.sound, toggles = true) { m.tx("strip", "i" to i, "of" to g.name, it) } }
-        item { TextButton({ ask = true }, Modifier.fillMaxWidth()) { Text("ตั้งทุกเครื่องเป็น 100%") } }
-    }
-    if (ask) AlertDialog(
-        { ask = false },
-        confirmButton = { TextButton({ m.tx("mixer_reset"); ask = false }) { Text("ตั้งเป็น 100%") } },
-        dismissButton = { TextButton({ ask = false }) { Text("ยกเลิก") } },
-        title = { Text("ตั้งทุกเครื่องเป็น 100%?") },
-        text = { Text("ระดับเสียง ปิดเสียง และฟังเดี่ยวของทุกเครื่องในโปรไฟล์นี้จะกลับเป็นค่าเริ่มต้น ย้อนกลับไม่ได้") },
-    )
-}
-
-@Composable
-private fun SongProfile(m: RemoteModel, tied: Int, pick: (Int, String) -> Unit) {
+fun SongProfile(m: RemoteModel, tied: Int, pick: (Int, String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("โปรไฟล์ของเพลงนี้", Modifier.weight(1f))
@@ -593,28 +558,6 @@ private fun SongProfile(m: RemoteModel, tied: Int, pick: (Int, String) -> Unit) 
         }
     }
     if (m.mixer.keep) Text("เครื่องตั้งให้ค้างโปรไฟล์ปัจจุบันไว้ เปลี่ยนเพลงแล้วจะไม่สลับตามเพลง", color = Muted, style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-private fun StripRow(s: Strip, max: Int, color: androidx.compose.ui.graphics.Color, sub: String, toggles: Boolean = false, send: (Pair<String, Any>) -> Unit) {
-    Card {
-        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (sub.isNotEmpty()) Text(sub, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (toggles) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(s.mute, { send("mute" to !s.mute) }, { Text("ปิดเสียง") }, Modifier.semantics { contentDescription = "ปิดเสียง ${s.name}" })
-                    FilterChip(s.solo, { send("solo" to !s.solo) }, { Text("เดี่ยว") }, Modifier.semantics { contentDescription = "ฟังเฉพาะ ${s.name}" })
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Fader(s.gain, 0..max, "ระดับเสียง ${s.name}", Modifier.weight(1f), color = color,
-                    text = { Text("$it%", Modifier.width(52.dp), textAlign = TextAlign.End) }) { send("gain" to it) }
-            }
-        }
-    }
 }
 
 /** Above the queue, which is what it plays. */

@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,41 +41,57 @@ fun keyLabel(key: String, transpose: Int) = listOf(key, if (transpose == 0) "" e
 fun byline(s: Song) = listOf(s.artist, s.code, if (s.kind == "YOUTUBE") "YouTube" else s.kind).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /**
- * A slider on a value of the player's. While dragging it shows the finger's place and sends a few times a second (`live`)
+ * What a slider on a value of the player's shows: while dragging the finger's place, sent a few times a second (`live`)
  * or only at the end; afterwards the player's word counts again.
  */
-@Composable
-fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, color: Color = Accent, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
-    var held by remember { mutableStateOf<Float?>(null) }
-    var dragging by remember { mutableStateOf(false) }
-    var sentAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(dragging, value) {
-        if (!dragging && held != null) {
-            delay(400) // for the player's answer to the last move
-            held = null
+class Held(private val live: Boolean) {
+    var at by mutableStateOf<Float?>(null)
+    var dragging by mutableStateOf(false)
+        private set
+    private var sentAt = 0L
+    var send: (Int) -> Unit = {}
+
+    fun drag(v: Float) {
+        at = v
+        dragging = true
+        val now = System.currentTimeMillis()
+        if (live && now - sentAt > 80) {
+            sentAt = now
+            send(v.toInt())
         }
     }
-    val shown = held ?: value.toFloat()
+
+    fun drop() {
+        at?.let { send(it.toInt()) }
+        dragging = false
+    }
+}
+
+@Composable
+fun rememberHeld(value: Int, live: Boolean = true, send: (Int) -> Unit): Held {
+    val held = remember { Held(live) }
+    held.send = send
+    LaunchedEffect(held.dragging, value) {
+        if (!held.dragging && held.at != null) {
+            delay(400) // for the player's answer to the last move
+            held.at = null
+        }
+    }
+    return held
+}
+
+@Composable
+fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, color: Color = Accent, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
+    val held = rememberHeld(value, live, send)
     Slider(
-        value = shown.coerceIn(range.first.toFloat(), range.last.toFloat()),
-        onValueChange = {
-            held = it
-            dragging = true
-            val now = System.currentTimeMillis()
-            if (live && now - sentAt > 80) {
-                sentAt = now
-                send(it.toInt())
-            }
-        },
-        onValueChangeFinished = {
-            held?.let { send(it.toInt()) }
-            dragging = false
-        },
+        value = (held.at ?: value.toFloat()).coerceIn(range.first.toFloat(), range.last.toFloat()),
+        onValueChange = held::drag,
+        onValueChangeFinished = held::drop,
         valueRange = range.first.toFloat()..range.last.toFloat(),
         colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = Navy3),
         modifier = modifier.semantics { contentDescription = label },
     )
-    text?.invoke(shown.toInt())
+    text?.invoke(held.at?.toInt() ?: value)
 }
 
 @Composable

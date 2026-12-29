@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.json.JSONObject
 
 // The look of the player's own mixers (src/mixer_ui.rs).
@@ -80,9 +80,9 @@ private val Box6 = RoundedCornerShape(6.dp)
 @Composable
 fun MixerTab(m: RemoteModel) {
     var channels by rememberSaveable { mutableStateOf(false) }
-    DisposableEffect(m.status) { // a new connection has to be told again
+    LifecycleStartEffect(m.status) { // a new connection has to be told again; not while the screen is off
         if (m.status == Status.Connected) m.tx("levels", "on" to true)
-        onDispose { m.tx("levels", "on" to false) }
+        onStopOrDispose { m.tx("levels", "on" to false) }
     }
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
         if (m.parts.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {

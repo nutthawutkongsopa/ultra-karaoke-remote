@@ -2,6 +2,7 @@ package io.github.nutthawutkongsopa.ultrakaraoke
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
@@ -35,6 +36,9 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("remote", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private var link: Link? = null
+    private var visible = false
+    /** Off the screen for too long: stop using the battery. Coming back connects again. */
+    private val giveUp = Runnable { disconnect() }
 
     var host by mutableStateOf(prefs.getString("host", "")!!)
     var pin by mutableStateOf(prefs.getString("pin", "")!!)
@@ -111,7 +115,14 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     fun connect() {
         link?.close()
         link = Link(host.trim(), pin.trim(), Build.MODEL,
-            status = { s -> main.post { if (link === this) status = s } },
+            status = { s ->
+                main.post {
+                    if (link === this) {
+                        status = s
+                        if (s == Status.Denied || s == Status.Mismatch) keepAlive(false)
+                    }
+                }
+            },
             message = { m -> main.post { if (link === this) receive(m) } },
         ).also { it.start() }
     }
@@ -120,6 +131,30 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
         link?.close()
         link = null
         status = Status.Off
+        main.removeCallbacks(giveUp)
+        keepAlive(false)
+    }
+
+    /** The app came on screen. */
+    fun shown() {
+        visible = true
+        main.removeCallbacks(giveUp)
+        if (!paired) return
+        if (status == Status.Off) connect()
+        if (status != Status.Denied && status != Status.Mismatch) keepAlive(true)
+    }
+
+    /** The screen went off, or another app came in front: a paired player stays connected for a while. */
+    fun hidden() {
+        visible = false
+        if (paired && status != Status.Denied && status != Status.Mismatch) main.postDelayed(giveUp, KeepAlive.HIDDEN_MS) else disconnect()
+    }
+
+    private fun keepAlive(on: Boolean) {
+        val app = getApplication<Application>()
+        val service = Intent(app, KeepAlive::class.java)
+        // Android refuses to start it when the app is no longer on screen: then the connection may drop, and is made again on return
+        if (on) runCatching { app.startService(service) } else app.stopService(service)
     }
 
     /** Back to choosing a player. */
@@ -151,6 +186,7 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
                 icons.clear()
                 added = Added("", false) // the answer to an older connection will not come
                 paired = true
+                if (visible) keepAlive(true)
                 prefs.edit().putString("host", host.trim()).putString("pin", pin.trim()).putBoolean("paired", true).apply()
                 if (mode != Mode.YouTube) search() // songs are added from the player's own list, which a new connection starts without
                 else results = emptyList()

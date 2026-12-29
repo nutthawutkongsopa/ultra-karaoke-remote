@@ -50,14 +50,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // connected only while on screen
     override fun onStart() {
         super.onStart()
-        if (model.paired && model.status == Status.Off) model.connect()
+        model.shown()
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) model.disconnect()
+        if (!isChangingConfigurations) model.hidden()
     }
 }

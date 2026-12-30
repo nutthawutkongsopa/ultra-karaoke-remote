@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,18 +80,23 @@ private val Box6 = RoundedCornerShape(6.dp)
 
 @Composable
 fun MixerTab(m: RemoteModel) {
-    var channels by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     LifecycleStartEffect(m.status) { // a new connection has to be told again; not while the screen is off
         if (m.status == Status.Connected) m.tx("levels", "on" to true)
         onStopOrDispose { m.tx("levels", "on" to false) }
     }
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-        if (m.parts.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
-            for ((is16, label) in listOf(false to "ซินธ์มิกเซอร์", true to "16 ช่อง")) {
-                Press(label, channels == is16, Modifier.weight(1f).selectable(channels == is16, role = Role.Tab) { channels = is16 })
-            }
+        // an older player knows only some of them
+        val pages = listOfNotNull(0 to "ซินธ์มิกเซอร์", (1 to "16 ช่อง").takeIf { m.parts.isNotEmpty() }, (2 to "เอฟเฟกต์").takeIf { m.effects.isNotEmpty() })
+        val open = page.takeIf { p -> pages.any { it.first == p } } ?: 0
+        if (pages.size > 1) Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+            for ((i, label) in pages) Press(label, open == i, Modifier.weight(1f).selectable(open == i, role = Role.Tab) { page = i })
         }
-        if (channels && m.parts.isNotEmpty()) Channels(m) else Synth(m)
+        when (open) {
+            1 -> Channels(m)
+            2 -> Effects(m)
+            else -> Synth(m)
+        }
     }
 }
 
@@ -233,10 +239,10 @@ private fun Switches(name: String, muted: Boolean, soloed: Boolean, send: (Pair<
 
 /** Meter and upright fader, as tall as there is room for, and the value under them. `lit` null: no meter. */
 @Composable
-private fun ColumnScope.Level(value: Int, max: Int, label: String, lit: () -> Int?, text: (Int) -> String, own: Boolean = false, send: (Int) -> Unit) {
+fun ColumnScope.Level(value: Int, max: Int, label: String, lit: (() -> Int?)?, text: (Int) -> String, own: Boolean = false, send: (Int) -> Unit) {
     val held = rememberHeld(value, send = send)
     Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Led(lit)
+        if (lit != null) Led(lit)
         Upright(held, value, max, label)
     }
     Text(text(held.at?.toInt() ?: value), color = if (own) Gold else Color.Unspecified, style = small())

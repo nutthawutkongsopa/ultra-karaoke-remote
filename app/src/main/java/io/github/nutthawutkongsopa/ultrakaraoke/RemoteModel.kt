@@ -54,6 +54,9 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
     /** The 16 channels; empty: a player too old to tell, or without a synth. */
     var parts by mutableStateOf(listOf<Part>())
     var patches by mutableStateOf(Patches())
+    /** Empty: a player too old to have its effects set from here. */
+    var effects by mutableStateOf(listOf<Chain>())
+    var fxKinds by mutableStateOf(listOf<FxKind>())
     /** null: not sent (an older player). */
     var levels by mutableStateOf<Levels?>(null)
     /** The strips' pictures; null: asked for. */
@@ -172,6 +175,9 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
         link?.send(m)
     }
 
+    /** A change to the effects of `chain`. */
+    fun fx(chain: Chain, vararg what: Pair<String, Any>) = tx("fx", "at" to chain.at, "i" to chain.i, "of" to chain.name, *what)
+
     fun undo(cmd: JSONObject) = link?.send(cmd)
 
     private fun receive(m: JSONObject) {
@@ -182,6 +188,7 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
                 canPick = false
                 genres = emptyList()
                 parts = emptyList()
+                effects = emptyList()
                 levels = null
                 icons.clear()
                 added = Added("", false) // the answer to an older connection will not come
@@ -206,6 +213,8 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
             }
             "strips" -> parts = partsOf(m)
             "patches" -> patches = patchesOf(m)
+            "fx_kinds" -> fxKinds = fxKindsOf(m)
+            "effects" -> effects = chainsOf(m)
             "levels" -> levels = levelsOf(m)
             "rhythms" -> rhythms = rhythmsOf(m)
             "cut" -> cut = cutOf(m)

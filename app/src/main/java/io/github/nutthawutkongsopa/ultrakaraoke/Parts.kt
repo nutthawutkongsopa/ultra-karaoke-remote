@@ -81,8 +81,9 @@ fun rememberHeld(value: Int, live: Boolean = true, send: (Int) -> Unit): Held {
 }
 
 @Composable
-fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, color: Color = Accent, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
+fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, color: Color = Accent, above: (@Composable (Int) -> Unit)? = null, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
     val held = rememberHeld(value, live, send)
+    above?.invoke(held.at?.toInt() ?: value)
     Slider(
         value = (held.at ?: value.toFloat()).coerceIn(range.first.toFloat(), range.last.toFloat()),
         onValueChange = held::drag,

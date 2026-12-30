@@ -45,6 +45,20 @@ class LinkTest {
         assertEquals("", mixerOf(JSONObject("""{"profiles":[],"profile":0,"song_profile":null,"keep":false,"groups":[{"name":"x","gain":1,"drum":false,"mute":false,"solo":false,"sound":"","member":0}],"buses":[]}""")).groups[0].icon)
     }
 
+    /** As `remote_fx_kinds` and `remote_effects` of the player write them. */
+    @Test
+    fun readsEffects() {
+        val kinds = fxKindsOf(JSONObject("""{"kinds":[{"name":"EQ","eq":true,"params":[["25",-12.0,12.0,0.0]]},{"name":"Reverb","eq":false,"params":[["Wet",0.0,1.0,0.25],["Time",20.0,2000.0,350.0]]}]}"""))
+        val chains = chainsOf(JSONObject("""{"chains":[{"at":"master","i":0,"name":"All","fx":[{"kind":1,"name":"Reverb","on":true,"values":[0.6000000238418579,350]},{"kind":null,"name":"Plugin","on":false,"values":[]}]}]}"""))
+        assertEquals(Chain("master", 0, "All", listOf(Fx(1, "Reverb", true, listOf(0.6, 350.0)), Fx(null, "Plugin", false, emptyList()))), chains[0])
+        val (wet, time) = kinds[1].params
+        val band = kinds[0].params[0]
+        assertEquals(listOf(60, 0.6, "0.60"), listOf(wet.step(0.6), wet.at(60), wet.text(0.6)))
+        assertEquals(listOf(20.0, 2000.0, "350", "376"), listOf(time.at(0), time.at(100), time.shown(17, 350.0), time.shown(18, 350.0)))
+        assertEquals(listOf(24, 0.0, -11.5, "3.5"), listOf(band.step(0.0), band.at(24), band.at(1), band.text(band.at(31))))
+        for (p in listOf(wet, time, band)) for (n in 0..p.steps) assertEquals("${p.name} $n", n, p.step(p.at(n)))
+    }
+
     @Test
     fun knowsLinks() {
         for (s in listOf("https://youtu.be/x?si=1", " https://www.youtube.com/watch?v=x\n", "m.youtube.com/shorts/x", "youtube.com/@gmm")) assertEquals(s, true, isLink(s))

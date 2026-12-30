@@ -3,6 +3,8 @@ package io.github.nutthawutkongsopa.ultrakaraoke
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -10,9 +12,11 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
 
 // The other end is src/remote.rs (messages) and src/app/remote.rs (commands) of github.com/nutthawutkongsopa/ultra-karaoke.
 /** Must equal the player's. */
@@ -78,6 +82,26 @@ data class Mixer(
     val groups: List<Strip> = emptyList(), val buses: List<Strip> = emptyList(),
 )
 
+/** One thing to set in an effect. Sliders move it in `steps`, as they work with whole numbers. */
+data class Param(val name: String, val lo: Double, val hi: Double, val usual: Double, val steps: Int) {
+    fun step(value: Double) = if (hi > lo) ((value - lo) / (hi - lo) * steps).roundToInt() else 0
+    /** Rounded the way it is shown. */
+    fun at(step: Int) = BigDecimal(lo + (hi - lo) * step / steps).setScale(digits(), RoundingMode.HALF_UP).toDouble()
+    private fun digits() = if (hi - lo > 200) 0 else if (hi - lo > 2) 1 else 2
+    /** At `step`; the exact `value` while the slider rests on it. */
+    fun shown(step: Int, value: Double) = text(if (step == step(value)) value else at(step))
+    fun text(value: Double) = "%.${digits()}f".format(Locale.US, value)
+}
+
+/** A built-in effect. */
+data class FxKind(val name: String, val eq: Boolean, val params: List<Param>)
+
+/** An effect in use; `kind` null: a plugin. */
+data class Fx(val kind: Int?, val name: String, val on: Boolean, val values: List<Double>)
+
+/** The effects of all the sound (`at` = "master"), of a bus or of a mixer group, in the order the sound goes through them. */
+data class Chain(val at: String, val i: Int, val name: String, val fx: List<Fx>)
+
 data class Rhythms(val on: Boolean = false, val i: Int = 0, val names: List<String> = emptyList())
 
 /** What came of adding a YouTube channel. */
@@ -94,6 +118,8 @@ data class Cut(val i: Int, val of: String, val a: Int, val b: Int, val bars: Int
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 private fun JSONArray.strings() = List(length()) { getString(it) }
 private fun JSONArray.ints() = List(length()) { getInt(it) }
+/** The player's numbers are 32-bit: 0.6 comes as 0.6000000238. */
+private fun JSONArray.short(i: Int) = getDouble(i).toFloat().toString().toDouble()
 private fun JSONObject.intOrNull(k: String) = if (isNull(k)) null else getInt(k)
 
 fun songOf(j: JSONObject) = Song(
@@ -127,6 +153,19 @@ fun patchesOf(j: JSONObject) = Patches(
     j.getJSONArray("programs").strings(), j.getJSONArray("families").strings(),
     j.getJSONArray("kits").let { k -> List(k.length()) { i -> k.getJSONArray(i).let { it.getInt(0) to it.getString(1) } } },
 )
+
+fun fxKindsOf(j: JSONObject) = j.getJSONArray("kinds").objects().map { k ->
+    val eq = k.getBoolean("eq")
+    FxKind(k.getString("name"), eq, k.getJSONArray("params").let { p ->
+        List(p.length()) { i -> p.getJSONArray(i).let { Param(it.getString(0), it.short(1), it.short(2), it.short(3), if (eq) 48 else 100) } }
+    })
+}
+
+fun chainsOf(j: JSONObject) = j.getJSONArray("chains").objects().map { c ->
+    Chain(c.getString("at"), c.getInt("i"), c.getString("name"), c.getJSONArray("fx").objects().map {
+        Fx(it.intOrNull("kind"), it.getString("name"), it.getBoolean("on"), it.getJSONArray("values").let { v -> List(v.length(), v::short) })
+    })
+}
 
 fun levelsOf(j: JSONObject) = Levels(j.getJSONArray("channels").ints(), j.getJSONArray("groups").ints(), j.getJSONArray("buses").ints())
 

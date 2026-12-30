@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -79,7 +80,7 @@ private const val SEGMENTS = 16
 private val Box6 = RoundedCornerShape(6.dp)
 
 @Composable
-fun MixerTab(m: RemoteModel) {
+fun MixerTab(m: RemoteModel, snack: SnackbarHostState) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     LifecycleStartEffect(m.status) { // a new connection has to be told again; not while the screen is off
         if (m.status == Status.Connected) m.tx("levels", "on" to true)
@@ -95,13 +96,13 @@ fun MixerTab(m: RemoteModel) {
         when (open) {
             1 -> Channels(m)
             2 -> Effects(m)
-            else -> Synth(m)
+            else -> Synth(m, snack)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Synth(m: RemoteModel) {
+private fun ColumnScope.Synth(m: RemoteModel, snack: SnackbarHostState) {
     val x = m.mixer
     var ask by remember { mutableStateOf(false) }
     var family by rememberSaveable { mutableStateOf<Family?>(null) }
@@ -118,9 +119,19 @@ private fun ColumnScope.Synth(m: RemoteModel) {
             for (f in listOf(null) + Family.entries) FilterChip(family == f, { family = f }, { Text(f?.label ?: "ทั้งหมด") })
         }
     }
+    // by name: the mixer profile, and with it the strips, can change meanwhile
+    var fx by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    val effects = @Composable { at: String, name: String ->
+        m.effects.find { it.at == at && it.name == name }?.let { chain -> // none: an older player
+            val on = chain.fx.any { it.on }
+            Text(if (chain.fx.isEmpty()) "เอฟเฟกต์" else "เอฟเฟกต์ ${chain.fx.size}", Modifier.fillMaxWidth().button(on).clickable { fx = at to name }.semantics { contentDescription = "เอฟเฟกต์ $name" }.padding(vertical = 10.dp),
+                color = if (on) Gold else Color.Unspecified, style = small(), textAlign = TextAlign.Center, maxLines = 1)
+        }
+    }
     val bus = @Composable { i: Int, b: Strip ->
         Board(b.name, "บัส", Accent, Muted, Accent.copy(alpha = 0.45f)) {
             Level(b.gain, 200, "ระดับเสียง ${b.name}", { m.levels?.run { buses.getOrElse(i) { 0 } } }, { "$it%" }) { m.tx("bus", "i" to i, "of" to b.name, "gain" to it) }
+            effects("bus", b.name)
         }
     }
     Row(Modifier.weight(1f).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
@@ -130,12 +141,14 @@ private fun ColumnScope.Synth(m: RemoteModel) {
                 Board(g.name, g.sound.ifEmpty { "ค่าเริ่มต้น" }, if (g.drum) Gold else Color.Unspecified, if (g.sound.isEmpty()) Muted else Accent, if (g.drum) Gold.copy(alpha = 0.35f) else Edge, icon = m.icons[g.icon]) {
                     Switches(g.name, g.mute, g.solo, ::tx)
                     Level(g.gain, 150, "ระดับเสียง ${g.name}", { m.levels?.run { if (g.mute) 0 else groups.getOrElse(i) { 0 } } }, { "$it%" }) { tx("gain" to it) }
+                    effects("group", g.name)
                 }
             }
             itemsIndexed(x.buses.drop(1)) { i, b -> bus(i + 1, b) }
         }
         x.buses.firstOrNull()?.let { bus(0, it) } // always in view, as on the player
     }
+    fx?.let { (at, name) -> m.effects.find { it.at == at && it.name == name } }?.let { EffectsDialog(m, it, snack) { fx = null } }
     if (ask) AlertDialog(
         { ask = false },
         confirmButton = { TextButton({ m.tx("mixer_reset"); ask = false }) { Text("ตั้งเป็น 100%") } },

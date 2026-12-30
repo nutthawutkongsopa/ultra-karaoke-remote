@@ -205,7 +205,7 @@ fun MainScreen(m: RemoteModel) {
                 0 -> PlayTab(m) { tab = 2 }
                 1 -> SearchTab(m)
                 2 -> QueueTab(m)
-                3 -> MixerTab(m)
+                3 -> MixerTab(m, snack)
                 else -> RhythmTab(m)
             }
         }

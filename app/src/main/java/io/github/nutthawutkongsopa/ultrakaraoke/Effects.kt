@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
@@ -31,6 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +52,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 /** Effects of all the sound, of a bus, or of one instrument of the synth mixer: the player's F3 and the strips' own. */
 @Composable
@@ -68,7 +75,27 @@ fun ColumnScope.Effects(m: RemoteModel) {
             }
         }
     }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Slots(m, chain, Modifier.weight(1f))
+}
+
+/** The effects under a fader. */
+@Composable
+fun EffectsDialog(m: RemoteModel, chain: Chain, snack: SnackbarHostState, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+    Surface(Modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth(), RoundedCornerShape(16.dp), Navy3, MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            Row(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("เอฟเฟกต์ ${if (chain.at == "bus") "บัส " else ""}${chain.name}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                IconButton(close) { Icon(Icons.Default.Close, "ปิด") }
+            }
+            Slots(m, chain, Modifier.weight(1f, fill = false))
+            SnackbarHost(snack) // the screen's own is behind the dialog
+        }
+    }
+}
+
+@Composable
+private fun Slots(m: RemoteModel, chain: Chain, modifier: Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (m.state.song != null && m.state.vocalOn == null) item { Text("เพลงที่เล่นอยู่เป็นไฟล์เสียงหรือวิดีโอ เอฟเฟกต์มีผลกับเพลง MIDI เท่านั้น", color = Muted) }
         if (chain.fx.isEmpty()) item { Text("ยังไม่มีเอฟเฟกต์", color = Muted) }
         itemsIndexed(chain.fx) { i, fx -> key(chain.at, chain.i, i, fx.kind, fx.name) { Effect(m, chain, i, fx) } }

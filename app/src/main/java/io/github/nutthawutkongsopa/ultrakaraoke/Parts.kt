@@ -1,13 +1,23 @@
 package io.github.nutthawutkongsopa.ultrakaraoke
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,19 +90,56 @@ fun rememberHeld(value: Int, live: Boolean = true, send: (Int) -> Unit): Held {
     return held
 }
 
+/** Rail and handle of the player's own sliders (egui's), the handle bigger for a finger. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, color: Color = Accent, above: (@Composable (Int) -> Unit)? = null, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
+fun PlayerSlider(held: Held, value: Int, range: IntRange, label: String, modifier: Modifier = Modifier) = Slider(
+    value = (held.at ?: value.toFloat()).coerceIn(range.first.toFloat(), range.last.toFloat()),
+    onValueChange = held::drag,
+    onValueChangeFinished = held::drop,
+    valueRange = range.first.toFloat()..range.last.toFloat(),
+    interactionSource = remember { MutableInteractionSource() },
+    thumb = {
+        val shape = RoundedCornerShape(7.dp)
+        Box(Modifier.size(20.dp, 28.dp).background(if (held.dragging) Color(0xFF384896) else Navy3, shape).border(1.5.dp, if (held.dragging) Accent else MaterialTheme.colorScheme.onSurface, shape))
+    },
+    track = { Box(Modifier.fillMaxWidth().height(8.dp).background(Navy3, CircleShape)) },
+    modifier = modifier.semantics { contentDescription = label },
+)
+
+/** Name, slider and value on one line, as in the player's effects. */
+@Composable
+fun Dial(label: String, value: Int, range: IntRange, text: (Int) -> String, own: Boolean = false, send: (Int) -> Unit) {
+    val held = rememberHeld(value, send = send)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text(label, Modifier.weight(0.8f), style = MaterialTheme.typography.bodyMedium)
+        PlayerSlider(held, value, range, label, Modifier.weight(1f))
+        val shape = RoundedCornerShape(6.dp)
+        Text(text(held.at?.toInt() ?: value), Modifier.widthIn(min = 60.dp).background(Navy3, shape).border(1.dp, Edge, shape).padding(horizontal = 8.dp, vertical = 6.dp),
+            color = if (own) Gold else Color.Unspecified, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+    }
+}
+
+@Composable
+fun Fader(value: Int, range: IntRange, label: String, modifier: Modifier = Modifier, live: Boolean = true, text: (@Composable (Int) -> Unit)? = null, send: (Int) -> Unit) {
     val held = rememberHeld(value, live, send)
-    above?.invoke(held.at?.toInt() ?: value)
+    PlayerSlider(held, value, range, label, modifier)
+    text?.invoke(held.at?.toInt() ?: value)
+}
+
+/** Where the song is: filled up to there, as the player's own line. */
+@Composable
+fun SeekBar(value: Int, range: IntRange, label: String, text: @Composable (Int) -> Unit, send: (Int) -> Unit) {
+    val held = rememberHeld(value, false, send)
     Slider(
         value = (held.at ?: value.toFloat()).coerceIn(range.first.toFloat(), range.last.toFloat()),
         onValueChange = held::drag,
         onValueChangeFinished = held::drop,
         valueRange = range.first.toFloat()..range.last.toFloat(),
-        colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = Navy3),
-        modifier = modifier.semantics { contentDescription = label },
+        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Navy3),
+        modifier = Modifier.semantics { contentDescription = label },
     )
-    text?.invoke(held.at?.toInt() ?: value)
+    text(held.at?.toInt() ?: value)
 }
 
 @Composable

@@ -129,12 +129,7 @@ private fun Effect(m: RemoteModel, chain: Chain, i: Int, fx: Fx) {
                     }
                 }
             } else kind.params.forEachIndexed { p, param ->
-                Fader(param.step(fx.values[p]), 0..param.steps, param.name, above = { at ->
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Text(param.name, Modifier.weight(1f))
-                        Text(param.shown(at, fx.values[p]), color = Gold)
-                    }
-                }) { tx("param" to p, "value" to param.at(it)) }
+                Dial(param.name, param.step(fx.values[p]), 0..param.steps, { param.shown(it, fx.values[p]) }) { tx("param" to p, "value" to param.at(it)) }
             }
             if (kind.params.indices.any { kind.params[it].usual != fx.values[it] }) TextButton({ tx("reset" to true) }) { Text(if (kind.eq) "ตั้งเป็น 0 ทั้งหมด" else "คืนค่าเริ่มต้น") }
         }

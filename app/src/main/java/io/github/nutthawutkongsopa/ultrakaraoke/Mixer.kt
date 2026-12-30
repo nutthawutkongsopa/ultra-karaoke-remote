@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -193,11 +190,7 @@ private fun PartSheet(m: RemoteModel, ch: Int, p: Part, close: () -> Unit) {
                 Text("ช่อง ${partName(ch)}", style = MaterialTheme.typography.titleLarge)
                 Text("${p.program} ${m.patches.name(drum, p.program)}", color = Gold)
                 for ((key, label, value) in listOf(Triple("pan", "ซ้าย-ขวา", p.pan), Triple("reverb", "ก้อง", p.reverb), Triple("chorus", "ประสาน", p.chorus))) {
-                    Row(Modifier.padding(top = 12.dp)) {
-                        Text(label, Modifier.weight(1f))
-                        Text("$value", color = if (key in p.set) Gold else Muted)
-                    }
-                    Fader(value, 0..127, label) { tx(key to it) }
+                    Dial(label, value, 0..127, { "$it" }, own = key in p.set) { tx(key to it) }
                 }
                 OutlinedButton({ tx("reset" to true) }, Modifier.fillMaxWidth(), enabled = p.set.isNotEmpty() || p.mute || p.solo) { Text("คืนค่าทั้งช่องตามเพลง") }
                 Text(if (drum) "ชุดกลอง" else "เครื่องดนตรี", Modifier.padding(top = 16.dp, bottom = 4.dp), color = Gold, style = MaterialTheme.typography.titleMedium)
@@ -274,21 +267,14 @@ private fun Led(lit: () -> Int?) = Canvas(Modifier.width(12.dp).fillMaxHeight().
 }
 
 /** The system's slider turned a quarter, so that touch and screen readers work as in the others. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Upright(held: Held, value: Int, max: Int, label: String) = Slider(
-    value = (held.at ?: value.toFloat()).coerceIn(0f, max.toFloat()),
-    onValueChange = held::drag,
-    onValueChangeFinished = held::drop,
-    valueRange = 0f..max.toFloat(),
-    interactionSource = remember { MutableInteractionSource() },
-    thumb = { Box(Modifier.size(26.dp).background(if (held.dragging) Accent else Color(0xFF384896), CircleShape).border(1.5.dp, if (held.dragging) Color.White else Line, CircleShape)) },
-    track = { Box(Modifier.fillMaxWidth().height(8.dp).background(Rail, CircleShape)) },
+private fun Upright(held: Held, value: Int, max: Int, label: String) = PlayerSlider(
+    held, value, 0..max, label,
     modifier = Modifier.graphicsLayer {
         rotationZ = -90f
         transformOrigin = TransformOrigin(0f, 0f)
     }.layout { slider, c ->
         val p = slider.measure(Constraints(c.minHeight, c.maxHeight, c.minWidth, c.maxWidth))
         layout(p.height, p.width) { p.place(-p.width, 0) }
-    }.fillMaxWidth().semantics { contentDescription = label },
+    }.fillMaxWidth(),
 )

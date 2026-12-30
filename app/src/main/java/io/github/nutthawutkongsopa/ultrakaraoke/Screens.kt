@@ -248,7 +248,7 @@ private fun PlayTab(m: RemoteModel, openQueue: () -> Unit) {
         Text(s.song?.let(::byline) ?: "เลือกเพลงจากหน้าค้นหา", Modifier.fillMaxWidth(), color = Muted, textAlign = TextAlign.Center)
         if (s.song != null) Column {
             // by the thousandth: a song is longer than the slider has pixels
-            Fader(if (s.duration > 0) (s.elapsed * 1000L / s.duration).toInt() else 0, 0..1000, "ตำแหน่งเพลง", live = false,
+            SeekBar(if (s.duration > 0) (s.elapsed * 1000L / s.duration).toInt() else 0, 0..1000, "ตำแหน่งเพลง",
                 text = { at -> Row { Text(mmss(at * s.duration / 1000), Modifier.weight(1f), color = Muted); Text(mmss(s.duration), color = Muted) } }) { m.tx("seek", "to" to it / 1000.0) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
@@ -574,7 +574,7 @@ private fun Medley(m: RemoteModel) {
         }
         if (s.medley) {
             Stepper("ความเร็ว", "${s.medleyBpm} BPM") { m.tx("medley_bpm", "v" to s.medleyBpm + it) }
-            Fader(s.medleyBpm, 40..240, "ความเร็วเมดเลย์", live = false, color = Gold) { m.tx("medley_bpm", "v" to it) }
+            Fader(s.medleyBpm, 40..240, "ความเร็วเมดเลย์", live = false) { m.tx("medley_bpm", "v" to it) }
         }
         HorizontalDivider()
     }

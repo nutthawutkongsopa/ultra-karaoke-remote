@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-// The other end is src/remote.rs (messages) and src/app/remote.rs (commands) of github.com/nutthawutkongsopa/ultra-karaoke.
+// The other end is src/remote.rs (messages) and src/app/remote.rs (commands) of github.com/ultrakaraoke/ultra-karaoke.
 /** Must equal the player's. */
 const val PROTOCOL = 1
 const val PORT = 47810

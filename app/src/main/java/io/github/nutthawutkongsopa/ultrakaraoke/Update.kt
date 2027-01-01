@@ -24,7 +24,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val LATEST = "https://api.github.com/repos/nutthawutkongsopa/ultra-karaoke-remote/releases/latest"
+private const val LATEST = "https://api.github.com/repos/ultrakaraoke/ultra-karaoke-remote/releases/latest"
 private const val APK = "ultra-karaoke-remote.apk"
 
 class Release(val tag: String, val page: String, val apk: String)

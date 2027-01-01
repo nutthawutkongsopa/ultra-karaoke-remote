@@ -1,6 +1,6 @@
 # Ultra Karaoke Remote
 
-แอป Android สำหรับคุม [Ultra Karaoke](https://github.com/nutthawutkongsopa/ultra-karaoke) จากมือถือผ่าน Wi-Fi ในบ้าน
+แอป Android สำหรับคุม [Ultra Karaoke](https://github.com/ultrakaraoke/ultra-karaoke) จากมือถือผ่าน Wi-Fi ในบ้าน
 
 - ค้นหาเพลงในคลังและ YouTube หรือวางลิงก์คลิป แล้วเพิ่มเข้าคิว
 - กรองเพลงในคลังตามแนวเพลง
@@ -16,7 +16,7 @@
 
 ## ติดตั้ง
 
-เปิด[หน้า release](https://github.com/nutthawutkongsopa/ultra-karaoke-remote/releases/latest)บนมือถือ โหลด `ultra-karaoke-remote.apk` แล้วเปิดไฟล์ ถ้า Android ถาม ให้อนุญาตให้ติดตั้งแอปจากเบราว์เซอร์ที่ใช้โหลด
+เปิด[หน้า release](https://github.com/ultrakaraoke/ultra-karaoke-remote/releases/latest)บนมือถือ โหลด `ultra-karaoke-remote.apk` แล้วเปิดไฟล์ ถ้า Android ถาม ให้อนุญาตให้ติดตั้งแอปจากเบราว์เซอร์ที่ใช้โหลด
 
 แอปตรวจหารุ่นใหม่ทุกครั้งที่เปิด และดาวน์โหลดมาติดตั้งให้ได้ หรือกด "ตรวจสอบรุ่นใหม่" ที่หน้าเชื่อมต่อหรือท้ายหน้าเล่น ครั้งแรก Android จะถามให้อนุญาตให้แอปนี้ติดตั้งแอป
 
